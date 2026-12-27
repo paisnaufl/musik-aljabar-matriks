@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sonora Matriks - Sistem Rekomendasi Musik Aljabar Matriks</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/vendor/tailwind.min.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Loncat ke konten utama</a>
+
+  <!-- Header & Navigasi Utama -->
+  <header class="app-header">
+    <div class="header-inner flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <a href="#main-content" class="no-underline text-ink inline-block">
+            <span class="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight block leading-none">
+              Sonora Matriks
+            </span>
+          </a>
+          <p class="text-xs sm:text-sm text-ink-2 mt-1">
+            Sistem Rekomendasi Musik · Proyek 1 Aljabar Matriks TI PCR
+          </p>
+        </div>
+
+        <button
+          id="theme-toggle-mobile"
+          type="button"
+          class="btn-secondary lg:hidden"
+          aria-label="Ganti tema terang atau gelap"
+        >
+          <span data-theme-label>Tema Gelap</span>
+        </button>
+      </div>
+
+      <!-- 2 Tab Utama (Pemisahan Jujur: Core Engine vs Modul Eksplorasi) -->
+      <nav aria-label="Navigasi utama aplikasi" class="tab-nav" role="tablist">
+        <button
+          id="tab-btn-player"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-player"
+          class="tab-btn"
+        >
+          <span class="tab-index">01</span>
+          <span>Pemutar &amp; Rekomendasi</span>
+        </button>
+        <button
+          id="tab-btn-lab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-lab"
+          class="tab-btn"
+        >
+          <span class="tab-index">02</span>
+          <span>Laboratorium Matriks</span>
+        </button>
+      </nav>
+
+      <!-- Pemilihan Profil Pengguna Aktif & Toggle Tema Desktop -->
+      <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+        <div class="flex items-center gap-2">
+          <label for="active-user-select" class="text-xs font-semibold text-ink-2 whitespace-nowrap">
+            Profil User:
+          </label>
+          <select id="active-user-select" class="field-select" style="min-width: 170px;">
+            <option value="">Memuat pengguna...</option>
+          </select>
+        </div>
+
+        <button
+          id="theme-toggle-desktop"
+          type="button"
+          class="btn-secondary hidden lg:inline-flex"
+          aria-label="Ganti tema terang atau gelap"
+        >
+          <span data-theme-label>Tema Gelap</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Area Status Global (Loading / Error / Feedback Aksi Nyata) -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-5 pt-4">
+    <div id="global-feedback" role="status" aria-live="polite" class="hidden status-banner"></div>
+  </div>
+
+  <!-- Konten Utama -->
+  <main id="main-content" class="max-w-7xl mx-auto px-4 sm:px-5 py-6 sm:py-8">
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: PEMUTAR & REKOMENDASI (FITUR UTAMA / CORE ENGINE)            -->
+    <!-- =================================================================== -->
+    <section id="panel-player" role="tabpanel" aria-labelledby="tab-btn-player">
+      <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 pb-5 rule-b">
+        <div>
+          <p class="font-matrix text-xs font-semibold text-accent uppercase">
+            Fitur Utama · Core Engine
+          </p>
+          <h1 class="font-editorial text-3xl sm:text-4xl font-semibold text-ink mt-1 leading-tight">
+            Rekomendasi lagu berbasis ruang vektor dan transformasi linier
+          </h1>
+          <p class="text-sm sm:text-base text-ink-2 mt-2 max-w-3xl">
+            Pilih profil pengguna, putar simulasi lagu, dan beri rating 1 sampai 5. Lagu yang belum dirating
+            disimpan sebagai <span class="font-matrix font-semibold text-ink">None (-)</span> dan tidak pernah diubah menjadi 0 saat perhitungan kemiripan.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btn-open-add-user" type="button" class="btn-secondary">Tambah Pengguna</button>
+          <button id="btn-open-add-song" type="button" class="btn-secondary">Tambah Lagu</button>
+        </div>
+      </div>
+
+      <!-- Peringatan jika SPL sedang singular / inkonsisten -->
+      <div id="spl-warning-banner" class="hidden mt-5 status-banner status-warn" role="alert"></div>
+
+      <!-- Baris Atas Asimetris: Top 3 Rekomendasi (Kiri) + Dek Simulasi & Vektor User (Kanan) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6 items-start">
+
+        <!-- Kolom Kiri (7 kolom): Top 3 Rekomendasi Lagu -->
+        <div class="lg:col-span-7 flex flex-col gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-editorial text-2xl font-semibold text-ink">
+              Top 3 Rekomendasi untuk <span id="rec-user-heading" class="text-accent">...</span>
+            </h2>
+            <span id="rec-weight-pill" class="font-matrix text-xs text-ink-2">
+              Bobot w = [..., ..., ...]
+            </span>
+          </div>
+
+          <div id="recommendations-container" class="flex flex-col gap-3">
+            <div class="surface-card p-6 text-sm text-ink-2">
+              Menghitung rekomendasi lagu melalui cosine similarity dan transformasi linier...
+            </div>
+          </div>
+
+          <!-- Ringkasan Langkah Perhitungan Core Engine -->
+          <details class="surface-subtle p-4" open>
+            <summary class="font-semibold text-sm text-ink select-none">
+              Ringkasan langkah perhitungan Core Engine (Cosine Similarity + SPL + Transformasi Linier)
+            </summary>
+            <div id="core-steps-summary" class="mt-3 text-sm text-ink-2 space-y-3">
+              Memuat rincian perhitungan...
+            </div>
+          </details>
+        </div>
+
+        <!-- Kolom Kanan (5 kolom): Dek Simulasi Pemutar & Vektor Profil User -->
+        <aside class="lg:col-span-5 flex flex-col gap-5">
+          <!-- Dek Simulasi Pemutar Lagu -->
+          <div class="preview-deck">
+            <div class="flex items-center justify-between gap-2 pb-3 rule-b">
+              <span class="font-matrix text-xs font-semibold text-ink-2 uppercase">
+                Simulasi Pemutar Studio
+              </span>
+              <button id="btn-audio-toggle" type="button" class="btn-secondary" style="min-height: 36px; padding: 0.25rem 0.75rem; font-size: 0.75rem;" aria-pressed="false">
+                Nada Preview: Mati
+              </button>
+            </div>
+
+            <div class="mt-4">
+              <p id="deck-song-id" class="font-matrix text-xs text-accent font-semibold">L01</p>
+              <h3 id="deck-song-title" class="font-editorial text-2xl font-semibold text-ink mt-0.5">
+                Pilih lagu untuk simulasi
+              </h3>
+              <p id="deck-song-meta" class="text-sm text-ink-2 mt-1">
+                Artis · Genre · Tahun · Popularitas
+              </p>
+            </div>
+
+            <div class="mt-4">
+              <label for="deck-seek" class="sr-only">Posisi waktu simulasi lagu</label>
+              <input id="deck-seek" type="range" min="0" max="200" value="0" class="seek-slider" />
+              <div class="flex justify-between font-matrix text-xs text-ink-2 mt-1">
+                <span id="deck-time-current">00:00</span>
+                <span id="deck-time-total">00:00</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 mt-4">
+              <button id="btn-deck-prev" type="button" class="btn-secondary flex-1" aria-label="Lagu sebelumnya">
+                Sebelumnya
+              </button>
+              <button id="btn-deck-play" type="button" class="btn-primary flex-1" aria-label="Putar atau jeda simulasi lagu">
+                Putar Simulasi
+              </button>
+              <button id="btn-deck-next" type="button" class="btn-secondary flex-1" aria-label="Lagu berikutnya">
+                Berikutnya
+              </button>
+            </div>
+
+            <div class="mt-4 pt-3 rule-t">
+              <p class="text-xs font-semibold text-ink-2 mb-2">
+                Beri rating cepat untuk lagu aktif ini (<span id="deck-rating-user">User</span>):
+              </p>
+              <div id="deck-quick-rating" class="rating-group"></div>
+            </div>
+          </div>
+
+          <!-- Vektor Profil Pengguna Terpilih -->
+          <div class="surface-card p-4">
+            <div class="flex items-center justify-between gap-2 pb-2 rule-b">
+              <h3 class="font-semibold text-sm text-ink">
+                Vektor Profil User (<span id="vector-user-id" class="font-matrix">U01</span>)
+              </h3>
+              <span id="vector-rated-summary" class="font-matrix text-xs text-ink-2">
+                0/0 dirating
+              </span>
+            </div>
+            <p class="text-xs text-ink-2 mt-2">
+              Baris user pada matriks rating <span class="font-matrix">R</span>. Tanda <span class="font-matrix font-semibold">-</span> menandakan <span class="font-matrix">None</span> (belum dirating).
+            </p>
+            <div id="user-vector-display" class="matrix-scroll mt-3"></div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Katalog Lagu & Panel Input Rating -->
+      <div class="mt-10 pt-6 rule-t">
+        <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
+          <div>
+            <h2 class="font-editorial text-2xl font-semibold text-ink">
+              Katalog lagu dan input rating matriks R
+            </h2>
+            <p class="text-sm text-ink-2 mt-1">
+              Ubah rating (1 sampai 5) atau tekan tombol <span class="font-matrix font-semibold">-</span> untuk mengosongkan kembali ke <span class="font-matrix">None</span>. Rekomendasi dan seluruh perhitungan matriks diperbarui otomatis.
+            </p>
+          </div>
+
+          <!-- Aksi Dataset Nyata (Impor / Ekspor CSV / Reset) -->
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-open-import-csv" type="button" class="btn-secondary">Impor CSV Rating</button>
+            <a id="btn-export-csv" href="/api/export/ratings" download="ratings_matriks_R.csv" class="btn-secondary no-underline">
+              Ekspor CSV
+            </a>
+            <button id="btn-reset-data" type="button" class="btn-secondary">Reset Dataset Awal</button>
+          </div>
+        </div>
+
+        <!-- Filter Katalog (Benar-benar menyaring baris katalog) -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 mt-4">
+          <div class="sm:col-span-6">
+            <label for="catalog-search" class="block text-xs font-semibold text-ink-2 mb-1">
+              Cari judul atau artis
+            </label>
+            <input
+              id="catalog-search"
+              type="search"
+              class="field-input"
+              placeholder="Ketik judul lagu atau nama artis..."
+            />
+          </div>
+          <div class="sm:col-span-3">
+            <label for="catalog-genre-filter" class="block text-xs font-semibold text-ink-2 mb-1">
+              Filter genre
+            </label>
+            <select id="catalog-genre-filter" class="field-select">
+              <option value="ALL">Semua Genre</option>
+            </select>
+          </div>
+          <div class="sm:col-span-3">
+            <label for="catalog-status-filter" class="block text-xs font-semibold text-ink-2 mb-1">
+              Status rating user
+            </label>
+            <select id="catalog-status-filter" class="field-select">
+              <option value="ALL">Semua Lagu</option>
+              <option value="UNRATED">Belum Dirating (-)</option>
+              <option value="RATED">Sudah Dirating (1-5)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Daftar Katalog -->
+        <div class="surface-card mt-4 overflow-hidden">
+          <div class="catalog-row catalog-head" aria-hidden="true">
+            <span>Putar</span>
+            <span>Lagu &amp; Artis</span>
+            <span>Genre</span>
+            <span class="catalog-col-avg">Rata-rata</span>
+            <span class="catalog-col-pop">Popularitas</span>
+            <span>Rating User Aktif (1-5 atau -)</span>
+          </div>
+          <div id="catalog-list">
+            <div class="p-6 text-sm text-ink-2">Memuat katalog lagu...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: LABORATORIUM MATRIKS (MODUL EKSPLORASI & VALIDASI 7 MATERI)  -->
+    <!-- =================================================================== -->
+    <section id="panel-lab" role="tabpanel" aria-labelledby="tab-btn-lab" class="hidden">
+      <div class="pb-5 rule-b">
+        <p class="font-matrix text-xs font-semibold text-accent uppercase">
+          Modul Eksplorasi &amp; Validasi Matematis · 7 Pokok Bahasan
+        </p>
+        <h2 class="font-editorial text-3xl sm:text-4xl font-semibold text-ink mt-1 leading-tight">
+          Pembuktian transparan tujuh materi Aljabar Matriks
+        </h2>
+        <p class="text-sm sm:text-base text-ink-2 mt-2 max-w-3xl">
+          Setiap bagian diberi label peran secara jujur antara <span class="font-semibold text-ink">Core Engine</span> (bekerja langsung menghasilkan rekomendasi) dan <span class="font-semibold text-ink">Modul Eksplorasi</span> (analisis matematis pendamping dan pengujian kasus batas).
+        </p>
+
+        <!-- Tautan Loncat ke 7 Materi (Semua target benar-benar ada) -->
+        <nav aria-label="Daftar 7 materi laboratorium matriks" class="lab-jump-nav mt-4">
+          <a href="#lab-dasar" class="lab-jump-link"><span class="font-matrix text-accent">01</span> Dasar Matriks</a>
+          <a href="#lab-vektor" class="lab-jump-link"><span class="font-matrix text-accent">02</span> Ruang Vektor</a>
+          <a href="#lab-spl" class="lab-jump-link"><span class="font-matrix text-accent">03</span> SPL &amp; Determinan</a>
+          <a href="#lab-obe" class="lab-jump-link"><span class="font-matrix text-accent">04</span> Langkah OBE</a>
+          <a href="#lab-transformasi" class="lab-jump-link"><span class="font-matrix text-accent">05</span> Transformasi Linier</a>
+          <a href="#lab-eigen" class="lab-jump-link"><span class="font-matrix text-accent">06</span> Nilai &amp; Vektor Eigen</a>
+        </nav>
+      </div>
+
+      <div id="lab-loading-banner" class="hidden surface-card p-6 mt-6 text-sm text-ink-2">
+        Memuat perhitungan Laboratorium Matriks...
+      </div>
+
+      <div id="lab-content" class="space-y-10 mt-6">
+
+        <!-- MATERI 1: DASAR-DASAR MATRIKS -->
+        <article id="lab-dasar" class="surface-card p-5 sm:p-6">
+          <div class="flex flex-wrap items-start justify-between gap-3 pb-4 rule-b">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-matrix text-xs font-bold text-accent">MATERI 01</span>
+                <span class="status-tag status-core">Representasi Utama</span>
+                <span class="status-tag status-explore">Eksplorasi Operasi</span>
+              </div>
+              <h3 class="font-editorial text-2xl font-semibold text-ink mt-1">
+                Dasar-dasar Matriks: Matriks Rating R, Transpose R^T, dan Operasi Manual
+              </h3>
+            </div>
+            <div class="font-matrix text-xs sm:text-sm text-ink-2">
+              Ordo R: <strong id="lab-order-r" class="text-ink">-</strong> · Ordo R^T: <strong id="lab-order-rt" class="text-ink">-</strong>
+            </div>
+          </div>
+
+          <div class="mt-4 space-y-6">
+            <div>
+              <h4 class="text-sm font-semibold text-ink mb-2">
+                1. Matriks Rating R (Baris = Pengguna, Kolom = Lagu, sel '-' adalah None)
+              </h4>
+              <div id="lab-matrix-r" class="matrix-scroll"></div>
+            </div>
+
+            <div>
+              <h4 class="text-sm font-semibold text-ink mb-2">
+                2. Matriks Transpose R^T (Implementasi manual manual_transpose)
+              </h4>
+              <div id="lab-matrix-rt" class="matrix-scroll"></div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 rule-t">
+              <div>
+                <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
+                  <div>
+                    <h4 class="text-sm font-semibold text-ink">
+                      3. Perkalian Skalar k * R (manual_scalar_multiply)
+                    </h4>
+                    <p class="text-xs text-ink-2">Contoh: k = 0.2 menormalkan rating skala 1-5 ke 0.2-1.0 sambil mempertahankan None.</p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <label for="lab-scalar-input" class="text-xs font-semibold text-ink-2">Skalar k:</label>
+                    <input id="lab-scalar-input" type="number" step="0.1" min="-10" max="10" value="0.2" class="matrix-cell-input" style="width: 84px;" />
+                    <button id="btn-apply-scalar" type="button" class="btn-secondary">Hitung</button>
+                  </div>
+                </div>
+                <div id="lab-matrix-scaled" class="matrix-scroll"></div>
+              </div>
+
+              <div class="space-y-4">
+                <div>
+                  <h4 class="text-sm font-semibold text-ink mb-2">
+                    4. Penjumlahan &amp; Perkalian Matriks Manual (A + A dan A * w)
+                  </h4>
+                  <div id="lab-matrix-ops" class="space-y-4"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- MATERI 2: RUANG VEKTOR -->
+        <article id="lab-vektor" class="surface-card p-5 sm:p-6">
+          <div class="flex flex-wrap items-start justify-between gap-3 pb-4 rule-b">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-matrix text-xs font-bold text-accent">MATERI 02</span>
+                <span class="status-tag status-core">Core Engine</span>
+              </div>
+              <h3 class="font-editorial text-2xl font-semibold text-ink mt-1">
+                Ruang Vektor: Cosine Similarity pada Irisan Lagu (manual_cosine_similarity)
+              </h3>
+            </div>
+            <p class="font-matrix text-xs text-ink-2">
+              cos(u, v) = dot(u_I, v_I) / (||u_I|| * ||v_I||)
+            </p>
+          </div>
+
+          <p class="text-sm text-ink-2 mt-3">
+            Kemiripan dihitung murni pada himpunan irisan <span class="font-matrix font-semibold text-ink">I</span> (lagu yang sama-sama sudah dirating oleh kedua pengguna). Lagu bernilai <span class="font-matrix">None (-)</span> dikeluarkan dari dot product dan magnitudo.
+          </p>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-4">
+            <div class="lg:col-span-7">
+              <h4 class="text-sm font-semibold text-ink mb-2">
+                Rincian perhitungan kemiripan untuk user aktif (<span id="lab-vec-user" class="font-matrix text-accent">-</span>)
+              </h4>
+              <div id="lab-similarity-detail" class="matrix-scroll"></div>
+            </div>
+            <div class="lg:col-span-5">
+              <h4 class="text-sm font-semibold text-ink mb-2">
+                Matriks Kemiripan Antar-User S (Simetris m x m)
+              </h4>
+              <div id="lab-similarity-matrix" class="matrix-scroll"></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- MATERI 3 & 6: SPL (A*w = b) & DETERMINAN (2x2 & 3x3 + UJI SINGULAR) -->
+        <article id="lab-spl" class="surface-card p-5 sm:p-6">
+          <div class="flex flex-wrap items-start justify-between gap-3 pb-4 rule-b">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-matrix text-xs font-bold text-accent">MATERI 03 &amp; 06</span>
+                <span class="status-tag status-core">SPL: Core Engine</span>
+                <span class="status-tag status-explore">Determinan: Modul Eksplorasi</span>
+              </div>
+              <h3 class="font-editorial text-2xl font-semibold text-ink mt-1">
+                Sistem Persamaan Linier (A * w = b) dan Determinan Manual
+              </h3>
+            </div>
+          </div>
+
+          <!-- Tombol Skenario Uji (Termasuk Tombol Uji Kasus Batas Singular det = 0) -->
+          <div class="mt-4 flex flex-wrap gap-2">
+            <button id="btn-preset-normal" type="button" class="btn-secondary">
+              Kasus Normal (Non-singular, det != 0)
+            </button>
+            <button id="btn-preset-singular-inf" type="button" class="btn-danger-outline">
+              Uji Kasus Batas (Singular / det = 0, Tak Hingga)
+            </button>
+            <button id="btn-preset-singular-none" type="button" class="btn-danger-outline">
+              Uji Kasus Batas (Singular / det = 0, Tidak Ada Solusi)
+            </button>
+          </div>
+          <p id="spl-preset-desc" class="text-xs text-ink-2 mt-2"></p>
+
+          <!-- Form Matriks A (3x3) dan Vektor b (3x1) -->
+          <form id="spl-editor-form" class="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="lg:col-span-7 surface-subtle p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h4 class="text-sm font-semibold text-ink">
+                  Input Matriks Koefisien A (3x3) dan Target b (3x1)
+                </h4>
+                <span class="font-matrix text-xs text-ink-2">w1: Genre · w2: Rating · w3: Popularitas</span>
+              </div>
+
+              <div class="matrix-scroll">
+                <table class="w-full text-xs">
+                  <thead>
+                    <tr class="text-ink-2 font-matrix">
+                      <th class="p-1 text-left">Baris</th>
+                      <th class="p-1 text-center">w1 (Genre)</th>
+                      <th class="p-1 text-center">w2 (Rating)</th>
+                      <th class="p-1 text-center">w3 (Pop.)</th>
+                      <th class="p-1 text-center">Target b</th>
+                    </tr>
+                  </thead>
+                  <tbody id="spl-input-tbody"></tbody>
+                </table>
+              </div>
+
+              <div class="mt-4 flex flex-wrap gap-2">
+                <button type="submit" class="btn-primary">
+                  Selesaikan SPL &amp; Hitung Determinan
+                </button>
+              </div>
+            </div>
+
+            <!-- Hasil SPL & Determinan -->
+            <div class="lg:col-span-5 space-y-4">
+              <div id="spl-solution-box" class="surface-subtle p-4 space-y-2">
+                <h4 class="text-sm font-semibold text-ink">Hasil Klasifikasi SPL</h4>
+                <p class="text-sm text-ink-2">Memuat hasil SPL...</p>
+              </div>
+
+              <div id="det-3x3-box" class="surface-subtle p-4 space-y-2">
+                <h4 class="text-sm font-semibold text-ink">Determinan Matriks A (3x3) - manual_determinant</h4>
+                <p class="text-sm text-ink-2">Memuat determinan...</p>
+              </div>
+            </div>
+          </form>
+
+          <!-- Determinan Sub-Matriks 2x2 (Tambahan bukti 2x2) -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5 pt-4 rule-t">
+            <div id="det-sub-a-box" class="surface-subtle p-4 text-sm"></div>
+            <div id="det-sub-s-box" class="surface-subtle p-4 text-sm"></div>
+          </div>
+        </article>
+
+        <!-- MATERI 4: OPERASI BARIS ELEMENTER (OBE GAUSS-JORDAN) -->
+        <article id="lab-obe" class="surface-card p-5 sm:p-6">
+          <div class="flex flex-wrap items-start justify-between gap-3 pb-4 rule-b">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-matrix text-xs font-bold text-accent">MATERI 04</span>
+                <span class="status-tag status-core">Core Engine &amp; Validasi</span>
+              </div>
+              <h3 class="font-editorial text-2xl font-semibold text-ink mt-1">
+                Operasi Baris Elementer (OBE): Log Langkah manual_gauss_jordan
+              </h3>
+            </div>
+            <span id="obe-step-count" class="font-matrix text-xs text-ink-2">0 langkah</span>
+          </div>
+
+          <!-- Ringkasan Awal -> REF -> RREF -->
+          <div id="obe-ref-rref-grid" class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4"></div>
+
+          <!-- Daftar Lengkap Langkah OBE -->
+          <div class="mt-6">
+            <h4 class="text-sm font-semibold text-ink mb-3">
+              Urutan langkah OBE (Pivoting / Tukar Baris, Kali Skalar, Eliminasi Baris)
+            </h4>
+            <div id="obe-steps-list" class="space-y-3"></div>
+          </div>
+        </article>
+
+        <!-- MATERI 5: TRANSFORMASI LINIER -->
+        <article id="lab-transformasi" class="surface-card p-5 sm:p-6">
+          <div class="flex flex-wrap items-start justify-between gap-3 pb-4 rule-b">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-matrix text-xs font-bold text-accent">MATERI 05</span>
+                <span class="status-tag status-core">Core Engine</span>
+              </div>
+              <h3 class="font-editorial text-2xl font-semibold text-ink mt-1">
+                Transformasi Linier: Pemetaan Vektor Fitur Lagu ke Skor Prediksi (y = T * x)
+              </h3>
+            </div>
+          </div>
+
+          <div id="lt-matrices-display" class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4"></div>
+
+          <div class="mt-5">
+            <h4 class="text-sm font-semibold text-ink mb-2">
+              Perbandingan kondisi sebelum (x) dan sesudah transformasi (T_scale * x dan y = T_proj * x)
+            </h4>
+            <div id="lt-comparison-table" class="matrix-scroll"></div>
+          </div>
+        </article>
+
+        <!-- MATERI 7: NILAI & VEKTOR EIGEN -->
+        <article id="lab-eigen" class="surface-card p-5 sm:p-6">
+          <div class="flex flex-wrap items-start justify-between gap-3 pb-4 rule-b">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-matrix text-xs font-bold text-accent">MATERI 07</span>
+                <span class="status-tag status-explore">Modul Eksplorasi</span>
+              </div>
+              <h3 class="font-editorial text-2xl font-semibold text-ink mt-1">
+                Nilai &amp; Vektor Eigen Matriks Kemiripan S + Verifikasi Numerik S * v ≈ lambda * v
+              </h3>
+            </div>
+            <div id="eigen-overall-badge"></div>
+          </div>
+
+          <p id="eigen-explanation" class="text-sm text-ink-2 mt-3"></p>
+
+          <div id="eigen-verification-table" class="matrix-scroll mt-4"></div>
+        </article>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer Minimalis sesuai Isi Proyek -->
+  <footer class="rule-t mt-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-5 py-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-ink-2">
+      <p>
+        Sonora Matriks · Aplikasi Proyek 1 Mata Kuliah Aljabar Matriks, Program Studi Teknologi Informasi PCR.
+      </p>
+      <p class="font-matrix">
+        Algoritma manual: matrix_core.py · Dataset: data/songs.csv &amp; data/ratings.csv
+      </p>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: TAMBAH PENGGUNA BARU                                         -->
+  <!-- ===================================================================== -->
+  <div id="modal-add-user" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-add-user-title">
+    <div class="modal-panel">
+      <div class="flex items-center justify-between gap-2 pb-3 rule-b">
+        <h3 id="modal-add-user-title" class="font-editorial text-2xl font-semibold text-ink">
+          Tambah Profil Pengguna Baru
+        </h3>
+        <button type="button" class="btn-secondary" data-close-modal="modal-add-user" aria-label="Tutup dialog tambah pengguna">
+          Tutup
+        </button>
+      </div>
+      <form id="form-add-user" class="mt-4 space-y-4">
+        <div>
+          <label for="input-new-user-name" class="block text-sm font-semibold text-ink mb-1">
+            Nama Pengguna
+          </label>
+          <input id="input-new-user-name" type="text" required maxlength="40" class="field-input" placeholder="Masukkan nama pengguna baru" />
+          <p class="text-xs text-ink-2 mt-1">
+            Seluruh lagu awal untuk pengguna baru bernilai None (-) hingga diberi rating.
+          </p>
+        </div>
+        <div id="error-add-user" class="hidden status-banner status-err" role="alert"></div>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" data-close-modal="modal-add-user">Batal</button>
+          <button type="submit" class="btn-primary">Simpan Pengguna</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: TAMBAH LAGU BARU                                             -->
+  <!-- ===================================================================== -->
+  <div id="modal-add-song" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-add-song-title">
+    <div class="modal-panel">
+      <div class="flex items-center justify-between gap-2 pb-3 rule-b">
+        <h3 id="modal-add-song-title" class="font-editorial text-2xl font-semibold text-ink">
+          Tambah Lagu ke Katalog
+        </h3>
+        <button type="button" class="btn-secondary" data-close-modal="modal-add-song" aria-label="Tutup dialog tambah lagu">
+          Tutup
+        </button>
+      </div>
+      <form id="form-add-song" class="mt-4 space-y-3">
+        <div>
+          <label for="input-song-title" class="block text-sm font-semibold text-ink mb-1">Judul Lagu</label>
+          <input id="input-song-title" type="text" required maxlength="80" class="field-input" placeholder="Judul lagu" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="input-song-artist" class="block text-sm font-semibold text-ink mb-1">Artis</label>
+            <input id="input-song-artist" type="text" required maxlength="60" class="field-input" placeholder="Nama artis atau band" />
+          </div>
+          <div>
+            <label for="input-song-genre" class="block text-sm font-semibold text-ink mb-1">Genre</label>
+            <input id="input-song-genre" type="text" required maxlength="30" class="field-input" placeholder="Pop, Indie, Rock, Jazz, Electronic" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="input-song-pop" class="block text-sm font-semibold text-ink mb-1">Popularitas (0-100)</label>
+            <input id="input-song-pop" type="number" required min="0" max="100" value="85" class="field-input" />
+          </div>
+          <div>
+            <label for="input-song-dur" class="block text-sm font-semibold text-ink mb-1">Durasi (detik)</label>
+            <input id="input-song-dur" type="number" required min="30" max="900" value="210" class="field-input" />
+          </div>
+          <div>
+            <label for="input-song-year" class="block text-sm font-semibold text-ink mb-1">Tahun Rilis</label>
+            <input id="input-song-year" type="number" required min="1950" max="2030" value="2024" class="field-input" />
+          </div>
+        </div>
+        <div id="error-add-song" class="hidden status-banner status-err" role="alert"></div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="btn-secondary" data-close-modal="modal-add-song">Batal</button>
+          <button type="submit" class="btn-primary">Tambahkan Lagu</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: IMPOR CSV RATING                                             -->
+  <!-- ===================================================================== -->
+  <div id="modal-import-csv" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-import-csv-title">
+    <div class="modal-panel">
+      <div class="flex items-center justify-between gap-2 pb-3 rule-b">
+        <h3 id="modal-import-csv-title" class="font-editorial text-2xl font-semibold text-ink">
+          Impor Matriks Rating R (CSV)
+        </h3>
+        <button type="button" class="btn-secondary" data-close-modal="modal-import-csv" aria-label="Tutup dialog impor CSV">
+          Tutup
+        </button>
+      </div>
+      <form id="form-import-csv" class="mt-4 space-y-4">
+        <div>
+          <label for="input-csv-file" class="block text-sm font-semibold text-ink mb-1">
+            Pilih file CSV dari komputer
+          </label>
+          <input id="input-csv-file" type="file" accept=".csv,text/csv" class="field-input" />
+        </div>
+        <div>
+          <label for="input-csv-text" class="block text-sm font-semibold text-ink mb-1">
+            Atau tempel teks CSV langsung (sel kosong atau '-' dibaca sebagai None)
+          </label>
+          <textarea id="input-csv-text" class="field-textarea" placeholder="user_id,user_name,L01,L02,..."></textarea>
+        </div>
+        <div id="error-import-csv" class="hidden status-banner status-err" role="alert"></div>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" data-close-modal="modal-import-csv">Batal</button>
+          <button type="submit" class="btn-primary">Muat Matriks CSV</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
